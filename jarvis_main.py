@@ -9,10 +9,15 @@ import speech_recognition as sr
 import pyttsx3
 from google import genai
 from google.genai import types
+import warnings
+from gtts import gTTS
+import os
+import time
 
-# 1. Настройка бесплатного ИИ (Gemini)
-API_KEY = "апи"
+API_KEY = "AQ.Ab8RN6K_rWHzsI-KJ639jHE3JbnLw4fWgWMZjEiiPET5iJaQGQ"
 
+
+warnings.filterwarnings('ignore')
 try:
     client = genai.Client(api_key=API_KEY)
 except Exception as e:
@@ -27,40 +32,75 @@ SYSTEM_INSTRUCTION = (
 
 # 2. Настройка голоса (TTS)
 engine = pyttsx3.init()
+
+# Ультимативный поиск русского голоса в системе
 voices = engine.getProperty('voices')
+ru_voice_found = False
+
 for voice in voices:
-    if "russian" in voice.name.lower() or "ru" in voice.id.lower():
+    # Проверяем все возможные метки русского языка в системе
+    if "russian" in voice.name.lower() or "ru" in voice.id.lower() or "russia" in voice.name.lower():
         engine.setProperty('voice', voice.id)
+        ru_voice_found = True
+        print(f"🎤 Выбран системный голос: {voice.name}")
         break
-engine.setProperty('rate', 175)
+
+if not ru_voice_found and voices:
+    engine.setProperty('voice', voices[0].id)
+    print(f"⚠️ Русский голос не найден в Windows! Выбран дефолтный голос: {voices[0].name}")
+
+engine.setProperty('rate', 180)  # Скорость речи (чуть быстрее стандартной)
+engine.setProperty('volume', 1.0) # Громкость на максимум (от 0.0 до 1.0)
+
 
 def speak(text):
-    """Озвучка текста голосом"""
+    """Озвучка текста через gTTS с использованием системного плеера Windows"""
     print(f"🤖 Джарвис: {text}")
-    engine.say(text)
-    engine.runAndWait()
+    try:
+        filename = "jarvis_speech.mp3"
+        
+        # Если старый файл остался, удаляем его перед созданием нового
+        if os.path.exists(filename):
+            try:
+                os.remove(filename)
+            except Exception:
+                pass
+        
+        # Генерируем аудиофайл на русском языке от Google
+        tts = gTTS(text=text, lang='ru', slow=False)
+        tts.save(filename)
+        
+        # Запускаем файл через стандартный проигрыватель Windows в фоновом режиме
+        # Ключ /min запускает окно свернутым, чтобы оно не прыгало перед глазами
+        os.system(f"start /min {filename}")
+        
+        # Даем немного времени файлу проиграться (примерно 0.12 секунды на один символ)
+        # Это нужно, чтобы скрипт не включал микрофон, пока Джарвис еще говорит
+        delay = max(2, len(text) * 0.12)
+        time.sleep(delay)
+            
+    except Exception as e:
+        print(f"❌ Ошибка озвучки gTTS: {e}")
+
 
 def listen_and_record():
     """Запись звука без PyAudio и перевод в текст"""
-    fs = 44100  # Частота дискретизации
-    seconds = 4  # Сколько секунд слушать после запуска записи
+    fs = 44100  
+    seconds = 4  
     
     print("\n🎤 Слушаю (говорите)...")
     try:
-        # Записываем аудио с микрофона в массив numpy
         myrecording = sd.rec(int(seconds * fs), samplerate=fs, channels=1, dtype='int16')
-        sd.wait()  # Ждем окончания записи
+        sd.wait() 
         
-        # Сохраняем во временный файл
         filename = 'temp_request.wav'
         write(filename, fs, myrecording)
         
-        # Распознаем текст из файла
         r = sr.Recognizer()
         with sr.AudioFile(filename) as source:
             audio = r.record(source)
             
-        # Удаляем временный файл, чтобы не копился мусор
+
         if os.path.exists(filename):
             os.remove(filename)
             
@@ -79,7 +119,7 @@ def ask_gemini(user_message):
     chat_history.append(types.Content(role="user", parts=[types.Part.from_text(text=user_message)]))
     try:
         response = client.models.generate_content(
-            model='gemini-2.5-flash',
+            model='gemini-3.6-flash',
             contents=chat_history,
             config=types.GenerateContentConfig(
                 system_instruction=SYSTEM_INSTRUCTION,
@@ -92,7 +132,6 @@ def ask_gemini(user_message):
     except Exception as e:
         return f"Сэр, возникла ошибка при обращении к серверу: {e}"
 
-# 3. Главный цикл программы
 if __name__ == "__main__":
     speak("Все системы запущены через резервные протоколы. Я готов, сэр.")
     
